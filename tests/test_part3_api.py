@@ -71,6 +71,8 @@ def test_upload_analyze_get_invoice_and_vendor_risk(tmp_path: Path) -> None:
         "nonce",
         "sha256_receipt",
         "wipe_marker",
+        "agent_plan",
+        "planner",
     }
     assert dec["status"] == "PAID_VERIFIED"
     assert dec["wipe_marker"] == "NONE"

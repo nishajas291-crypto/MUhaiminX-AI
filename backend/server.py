@@ -25,11 +25,13 @@ from muhaiminx import (
     DecisionStatus,
     GovernanceRules,
     IncomingInvoice,
+    AgentPlanner,
     MuhaiminXAgent,
     WipeMarker,
     sign_payload,
 )
 
+from .gemini_planner import gemini_llm_callable, has_gemini_key
 from .auth import (
     MFA_CHALLENGE_TTL_SECONDS,
     TokenService,
@@ -184,6 +186,23 @@ def create_app(
             decision_dict["wipe_marker"] = WipeMarker.WIPED.value
             if "HASH_CHAIN_BREAK" not in decision_dict["signals_detected"]:
                 decision_dict["signals_detected"] = sorted(set(decision_dict["signals_detected"]) | {"HASH_CHAIN_BREAK"})
+
+        # Gemini investigation plan (plan only, never decides)
+        _perception = {
+            "invoice_id": invoice_id,
+            "vendor": eff_vendor,
+            "amount": eff_amount,
+            "status": decision_dict["status"],
+            "entropy_score": decision_dict["entropy_score"],
+            "signals_detected": decision_dict["signals_detected"],
+            "wipe_marker": decision_dict["wipe_marker"],
+        }
+        _planner = AgentPlanner(
+            llm_callable=gemini_llm_callable if has_gemini_key() else None
+        )
+        _plan, _planner_meta = _planner.plan(_perception)
+        decision_dict["agent_plan"] = _plan
+        decision_dict["planner"] = _planner_meta
 
         # Update invoice status & append immutable ANOMALY_LOGS + RECEIPTS
         db.update_invoice_status(invoice_id, decision_dict["status"])
