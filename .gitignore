@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.venv/
+venv/
+env/
+
+# Local runtime state & secrets
+data/
+*.db
+*.db-shm
+*.db-wal
+*.ledger.jsonl
+.env
+.env.*
+!.env.example
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/
+ledger_anchor.json
+audit.jsonl
+*.jsonl
