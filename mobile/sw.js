@@ -1,4 +1,4 @@
-// MuhaiminX CFO Mobile Service Worker — Offline-Safe App Shell & Cache
+// MUhaiminX CFO Mobile Service Worker — Offline-Safe App Shell & Cache
 const CACHE_NAME = "muhaiminx-cfo-v2";
 const SHELL_ASSETS = [
   "/mobile/",
@@ -39,7 +39,7 @@ self.addEventListener("fetch", (event) => {
 });
 
 self.addEventListener("push", (event) => {
-  const data = event.data ? event.data.json() : { title: "MuhaiminX Alert", body: "New anomaly detected." };
+  const data = event.data ? event.data.json() : { title: "MUhaiminX Alert", body: "New anomaly detected." };
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body || data.message,

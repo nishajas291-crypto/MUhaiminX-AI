@@ -19,8 +19,8 @@ Dual-layer enterprise AI safety agent combining cryptographic anomaly detection,
 
 | Role | Email | Password |
 | --- | --- | --- |
-| CFO | `cfo@muhaiminx.io` | `CfoPass!2026` |
-| Finance | `finance@muhaiminx.io` | `FinPass!2026` |
+| CFO | `cfo@muhaiminx.io` | `Shared separately` |
+| Finance | `finance@muhaiminx.io` | `Shared separately` |
 
 - These are seeded demo accounts with sample data only. Do not use them for real financial data.
 - **MFA login:** After entering the email and password, a 6-digit code appears on screen and is filled in automatically. Just click Verify. No authenticator app is needed for the demo.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -12,6 +13,8 @@ from muhaiminx import sign_payload
 
 
 def _make_client(tmp_path: Path) -> TestClient:
+    os.environ.setdefault('MUHAIMINX_CFO_PASSWORD', 'test-cfo-password')
+    os.environ.setdefault('MUHAIMINX_FINANCE_PASSWORD', 'test-finance-password')
     app = create_app(
         db_path=tmp_path / "api.db",
         uploads_dir=tmp_path / "uploads",
@@ -102,8 +105,8 @@ def test_upload_analyze_get_invoice_and_vendor_risk(tmp_path: Path) -> None:
 
 def test_cfo_approve_rbac_and_hard_lock_guard(tmp_path: Path) -> None:
     client = _make_client(tmp_path)
-    finance_token = _login_with_mfa(client, "finance@muhaiminx.io", "FinPass!2026")
-    cfo_token = _login_with_mfa(client, "cfo@muhaiminx.io", "CfoPass!2026")
+    finance_token = _login_with_mfa(client, "finance@muhaiminx.io", 'test-finance-password')
+    cfo_token = _login_with_mfa(client, "cfo@muhaiminx.io", 'test-cfo-password')
 
     # Finance role cannot approve payouts
     denied = client.post(

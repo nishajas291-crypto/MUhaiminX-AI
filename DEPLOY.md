@@ -71,7 +71,7 @@ Vercel automatically uses **`vercel.json`** + **`api/index.py`**, routing all pa
 ## Demo Login Accounts (MFA Enabled)
 
 The MFA code is displayed in the login screen during evaluation/demo:
-- **CFO:** `cfo@muhaiminx.io` / `CfoPass!2026`
-- **Finance:** `finance@muhaiminx.io` / `FinPass!2026`
-- **Compliance:** `compliance@muhaiminx.io` / `CmpPass!2026`
-- **Admin:** `admin@muhaiminx.io` / `AdmPass!2026`
+- **CFO:** `cfo@muhaiminx.io` / `Shared separately`
+- **Finance:** `finance@muhaiminx.io` / `Shared separately`
+- **Compliance:** `compliance@muhaiminx.io` / `Shared separately`
+- **Admin:** `admin@muhaiminx.io` / `Shared separately`

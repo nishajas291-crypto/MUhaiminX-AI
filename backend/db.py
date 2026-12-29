@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import hashlib
 import hmac
 import json
+import os
 from pathlib import Path
 import secrets
 import sqlite3
@@ -86,10 +87,10 @@ class MuhaiminXDatabase:
                 return
             now = _utc_now()
             defaults = [
-                ("USR-CFO-01", "CFO", "cfo@muhaiminx.io", "CfoPass!2026", "Amina Rahman (CFO)", "MX-CFO-MFA-2026"),
-                ("USR-FIN-01", "Finance", "finance@muhaiminx.io", "FinPass!2026", "David Chen (Finance)", "MX-FIN-MFA-2026"),
-                ("USR-CMP-01", "Compliance", "compliance@muhaiminx.io", "CmpPass!2026", "Sara Al-Mansoor (Compliance)", "MX-CMP-MFA-2026"),
-                ("USR-ADM-01", "Admin", "admin@muhaiminx.io", "AdmPass!2026", "Raj Patel (Admin)", "MX-ADM-MFA-2026"),
+                ("USR-CFO-01", "CFO", "cfo@muhaiminx.io", os.environ.get("MUHAIMINX_CFO_PASSWORD") or secrets.token_urlsafe(18), "Amina Rahman (CFO)", "MX-CFO-MFA-2026"),
+                ("USR-FIN-01", "Finance", "finance@muhaiminx.io", os.environ.get("MUHAIMINX_FINANCE_PASSWORD") or secrets.token_urlsafe(18), "David Chen (Finance)", "MX-FIN-MFA-2026"),
+                ("USR-CMP-01", "Compliance", "compliance@muhaiminx.io", os.environ.get("MUHAIMINX_COMPLIANCE_PASSWORD") or secrets.token_urlsafe(18), "Sara Al-Mansoor (Compliance)", "MX-CMP-MFA-2026"),
+                ("USR-ADM-01", "Admin", "admin@muhaiminx.io", os.environ.get("MUHAIMINX_ADMIN_PASSWORD") or secrets.token_urlsafe(18), "Raj Patel (Admin)", "MX-ADM-MFA-2026"),
             ]
             for uid, role, email, pw, display_name, mfa_secret in defaults:
                 conn.execute(
