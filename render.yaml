@@ -19,3 +19,5 @@ services:
         generateValue: true
       - key: MUHAIMINX_JWT_SECRET
         generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
