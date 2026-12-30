@@ -1,4 +1,4 @@
-# MuhaiminX
+# MUhaiminX
 
 Dual-layer enterprise AI safety agent combining cryptographic anomaly detection, deterministic payout governance, and immutable hash-chained audit logging for B2B finance workflows.
 
