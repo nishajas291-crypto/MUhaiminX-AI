@@ -1,6 +1,9 @@
 # MUhaiminX
+**Formerly CryptaSentinel AI**
 
-Dual-layer enterprise AI safety agent combining cryptographic anomaly detection, deterministic payout governance, and immutable hash-chained audit logging for B2B finance workflows.
+Dual-Layer AI Safety Agent for B2B Finance, combining cryptographic anomaly detection, deterministic payout governance, and an append-only SHA-256 hash-chained audit ledger.
+
+**Live Gemini planner:** Perceive → Plan → Use Tools → Explain, with rule-based fallback if Gemini is busy. Deterministic layers decide. The agent investigates and writes evidence. It never decides, never approves money, and never erases evidence.
 
 ![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-%3E%3D0.115.0-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -9,9 +12,11 @@ Dual-layer enterprise AI safety agent combining cryptographic anomaly detection,
 
 ## 🌐 Live Demo
 
-- Web Dashboard: [https://muhaiminx-ai.onrender.com/](https://muhaiminx-ai.onrender.com/)
-- Mobile CFO PWA: [https://muhaiminx-ai.onrender.com/mobile/](https://muhaiminx-ai.onrender.com/mobile/)
-- API Docs: [https://muhaiminx-ai.onrender.com/docs](https://muhaiminx-ai.onrender.com/docs)
+- Web Dashboard: [https://muhaiminx-ai-u7az.onrender.com/](https://muhaiminx-ai-u7az.onrender.com/)
+- Mobile CFO PWA: [https://muhaiminx-ai-u7az.onrender.com/mobile/](https://muhaiminx-ai-u7az.onrender.com/mobile/)
+- API Docs: [https://muhaiminx-ai-u7az.onrender.com/docs](https://muhaiminx-ai-u7az.onrender.com/docs)
+- Health Check: [https://muhaiminx-ai-u7az.onrender.com/health](https://muhaiminx-ai-u7az.onrender.com/health)
+- Metrics: [https://muhaiminx-ai-u7az.onrender.com/metrics](https://muhaiminx-ai-u7az.onrender.com/metrics)
 
 > Note: Hosted on Render free tier. The service sleeps after 15 minutes of inactivity, so the first load may take ~30 seconds to wake up. Please wait and refresh if needed.
 
@@ -21,6 +26,8 @@ Dual-layer enterprise AI safety agent combining cryptographic anomaly detection,
 | --- | --- | --- |
 | CFO | `cfo@muhaiminx.io` | `Shared separately` |
 | Finance | `finance@muhaiminx.io` | `Shared separately` |
+| Compliance | `compliance@muhaiminx.io` | `Shared separately` |
+| Admin | `admin@muhaiminx.io` | `Shared separately` |
 
 - These are seeded demo accounts with sample data only. Do not use them for real financial data.
 - **MFA login:** After entering the email and password, a 6-digit code appears on screen and is filled in automatically. Just click Verify. No authenticator app is needed for the demo.
@@ -40,7 +47,14 @@ Automated B2B invoice pipelines face two competing risks:
 1. **Security threats** — steganographic payloads, hidden Unicode characters, prompt injections embedded inside invoice fields, forged signatures, split-payout collusion across agents, rule drift, and audit-log tampering.
 2. **Operational friction (false positives)** — legitimate AES-256 encrypted invoices, high-value purchases above approval caps, or isolated encoding quirks getting permanently blocked instead of routed for human review.
 
-**MuhaiminX** solves both by pairing an autonomous, tool-allowlisted investigation agent (`AgentPlanner`) with two deterministic safety engines — **CryptaSentinel** (Layer 1 input security) and **MuhayminLock** (Layer 2 payout governance) — backed by an append-only SHA-256 hash-chained ledger and SQLite immutability triggers. A single FastAPI service exposes the API, a responsive web dashboard, and an offline-safe CFO mobile PWA.
+**MUhaiminX** solves both by pairing an autonomous, tool-allowlisted investigation agent (`AgentPlanner`) with two deterministic safety engines — **CryptaSentinel** (Layer 1 input security) and **MuhayminLock** (Layer 2 payout governance) — backed by an append-only SHA-256 hash-chained ledger and SQLite append-only triggers. A single FastAPI service exposes the API, a responsive web dashboard, and an offline-safe CFO mobile PWA.
+
+### Verified Decisions
+| Case | Signals | Decision |
+| --- | --- | --- |
+| Clean invoice, amount ≤ $5,000 | 0 | PAID_VERIFIED |
+| Encrypted data marked as AES-256 | 1: HIGH_ENTROPY | STEP_UP_REVIEW |
+| Unlabelled Base64 payload | 2: BASE64_STEGANOGRAPHY, HIGH_ENTROPY | HARD_LOCK |
 
 ---
 
@@ -68,7 +82,7 @@ Automated B2B invoice pipelines face two competing risks:
   - Detects multi-agent split-payout collusion targeting the same vendor within a configurable time window (default `3600s`, 2+ agents exceeding the CFO cap).
   - Requires 2+ hard-lock signals (`SIGNATURE_MISMATCH`, `HASH_CHAIN_BREAK`, `RULE_DRIFT`, `VENDOR_BLACKLIST_HIT`) before `HARD_LOCK`.
   - Queues escalations for CFO approval with HMAC-SHA256 signature verification and validates proposed rule changes.
-- **Immutable Audit Ledger (`AuditLedger`) & CLI**
+- **Append-Only Audit Ledger (`AuditLedger`) & CLI**
   - SHA-256 hash-chained JSONL ledger (`prev_hash -> entry_hash`) with tamper, sequence-gap, truncation, and deletion detection that emits `WIPED_0x000000`.
   - Full CLI supporting `demo`, `agent-demo`, `process`, `verify-ledger`, and `sign`.
   - Strict deterministic JSON output schema across every decision (`PAID_VERIFIED`, `STEP_UP_REVIEW`, `HARD_LOCK`).
@@ -82,7 +96,7 @@ Automated B2B invoice pipelines face two competing risks:
   - Hard-lock enforcement preventing `APPROVED` decisions on `HARD_LOCK` invoices (HTTP `409`).
   - Deterministic vendor risk scoring (`0–100`, tiers `LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) and aggregated analytics.
   - Prometheus text metrics endpoint (`/metrics`) and health check (`/health`).
-- **Immutable SQLite Schema (`backend/schema.sql`)**
+- **Append-Only SQLite Schema (`backend/schema.sql`)**
   - Tables: `INVOICES`, `ANOMALY_LOGS`, `APPROVALS`, `USERS`, `RECEIPTS`, `TAMPER_EVENTS`, `NOTIFICATIONS` (WAL mode, foreign keys enabled).
   - SQLite `BEFORE UPDATE` and `BEFORE DELETE` triggers block mutations on `ANOMALY_LOGS`, `APPROVALS`, `RECEIPTS`, and `TAMPER_EVENTS`.
   - Hash-chain verification records `WIPED_0x000000` into `TAMPER_EVENTS` whenever tampering is detected.
@@ -93,7 +107,7 @@ Automated B2B invoice pipelines face two competing risks:
   - 7 screens: MFA Login, Pending Approvals, Invoice Details, Anomaly Signals, Approve/Reject Decision, Digital Signature (HTML5 canvas + HMAC-SHA256 computation), and Audit Trail Viewer.
   - Service Worker (`sw.js`) for offline-safe app shell caching, queued offline decision storage in `localStorage` with auto-sync on reconnect, and Web Push notification handling.
 - **Deployment Blueprints (`render.yaml`, `Dockerfile`, `railway.json`, `vercel.json`, `deploy/`)**
-  - Single-container Docker setup for Render and Railway, serverless ASGI adapter for Vercel (`api/index.py`), plus a reference multi-service cloud blueprint in `deploy/` (Nginx gateway, PostgreSQL HA schema with immutability triggers, Kubernetes deployments/HPA and zero-trust `NetworkPolicy` manifests, Prometheus alerts, Grafana, and Docker Compose).
+  - Single-container Docker setup for Render and Railway, serverless ASGI adapter for Vercel (`api/index.py`), plus a reference multi-service cloud blueprint in `deploy/` (Nginx gateway, PostgreSQL HA schema with append-only triggers, Kubernetes deployments/HPA and zero-trust `NetworkPolicy` manifests, Prometheus alerts, Grafana, and Docker Compose).
 
 ---
 
@@ -114,23 +128,21 @@ flowchart TB
     Extract["Text & Metadata Extractor (text_extract.py)"]
   end
 
-  subgraph Core["MuhaiminX Core Safety Engine (muhaiminx/)"]
-    Planner["AgentPlanner + ToolRegistry (agent.py)"]
+  subgraph Core["MUhaiminX Core Safety Engine (muhaiminx/)"]
+    Planner["Live Gemini AgentPlanner + ToolRegistry (agent.py)<br/>Perceive → Plan → Use Tools → Explain<br/>Never decides, never approves money"]
     Sentinel["Layer 1: CryptaSentinel (crypta_sentinel.py)"]
     Lock["Layer 2: MuhayminLock (muhaymin_lock.py)"]
     Writer["Append-Only LedgerWriter"]
+    Decision["PAID_VERIFIED / STEP_UP_REVIEW / HARD_LOCK"]
   end
 
-  subgraph Storage["Immutable Audit Storage"]
-    SQLite["SQLite DB + Triggers (backend/db.py, schema.sql)"]
-    JSONL["JSONL Audit Ledger (ledger.py)"]
+  subgraph Storage["Append-Only Audit Storage"]
+    SQLite["SQLite DB + No UPDATE/DELETE Triggers (backend/db.py, schema.sql)"]
+    JSONL["SHA-256 Hash-Chained JSONL Ledger (ledger.py)"]
     Anchor["External Anchor (ledger_anchor.json)"]
   end
 
-  subgraph Obs["Observability & Deployment"]
-    Prom["Prometheus Metrics (/metrics)"]
-    Cloud["Reference Cloud Stack (deploy/)"]
-  end
+  CFO["CFO Checkpoint<br/>MFA + HMAC Signature"]
 
   Web --> FastAPI
   Mobile --> FastAPI
@@ -140,18 +152,19 @@ flowchart TB
   Hub -.->|SSE /notifications/stream| Web
   FastAPI --> Sentinel
   FastAPI --> Lock
-  CLI --> Planner
-  Planner --> Sentinel
-  Planner --> Lock
-  Planner --> Writer
+  Sentinel --> Decision
+  Lock --> Decision
+  Decision -->|adds investigation plan + explanation only, never decides| Planner
+  Decision --> Writer
   Writer --> JSONL
   Writer --> Anchor
   FastAPI --> SQLite
-  Sentinel --> JSONL
-  Lock --> JSONL
-  FastAPI --> Prom
-  Cloud -.->|Nginx / K8s / PG HA Schema| FastAPI
+  Decision -->|STEP_UP_REVIEW| CFO
+  CFO -->|Approve / Reject| SQLite
+  CLI -->|offline agent pipeline, tools decide| Planner
 ```
+
+6 allowlisted tools: `crypta_scan` · `lock_check` · `vendor_history` · `collusion_check` · `ledger_verify` · `ledger_append`. No delete, edit, shell, or payout tools exist.
 
 ### Decision Output Schema
 
@@ -178,7 +191,7 @@ Every inspection returns deterministic JSON with these fields:
 | --- | --- | --- |
 | Core Safety Engine | Python 3.11+ (stdlib only) | `hashlib`, `hmac`, `base64`, `json`, `re`, `math`, `secrets`, `argparse` |
 | Backend API | FastAPI (`>=0.115.0`), Uvicorn (`>=0.30.0`) | REST endpoints, OpenAPI `/docs`, SSE streaming, `python-multipart` uploads |
-| Database (Runtime) | SQLite 3 (WAL mode) | `BEFORE UPDATE` / `BEFORE DELETE` immutability triggers, SHA-256 hash chains |
+| Database (Runtime) | SQLite 3 (WAL mode) | `BEFORE UPDATE` / `BEFORE DELETE` append-only triggers, SHA-256 hash chains |
 | Database (Cloud Schema) | PostgreSQL 16 (reference schema) | Defined in `deploy/postgres_schema.sql` and `deploy/docker-compose.yml` |
 | Audit Persistence | JSONL + external JSON anchor | `AuditLedger` + `LedgerWriter` + `ledger_anchor.json` |
 | Security & Auth | `scrypt`, HMAC-SHA256, TOTP-like MFA | Zero-dependency signed bearer tokens (`MXJWT`) |
@@ -193,7 +206,7 @@ Every inspection returns deterministic JSON with these fields:
 ## 📁 Folder Structure
 
 ```text
-MuhaiminX-AI/
+MUhaiminX-AI/
 ├── api/
 │   └── index.py                  # Vercel serverless ASGI entrypoint (/tmp storage)
 ├── backend/
@@ -201,7 +214,7 @@ MuhaiminX-AI/
 │   ├── auth.py                   # scrypt auth, signed tokens, HMAC MFA
 │   ├── db.py                     # Thread-safe SQLite repository & hash-chain verifier
 │   ├── notifications.py          # Thread-safe SSE NotificationHub
-│   ├── schema.sql                # Immutable SQLite schema & triggers
+│   ├── schema.sql                # Append-only SQLite schema & triggers
 │   ├── server.py                 # FastAPI app, REST/SSE routes, static mounts
 │   └── text_extract.py           # File text & invoice metadata extractor
 ├── deploy/
@@ -209,7 +222,7 @@ MuhaiminX-AI/
 │   ├── Dockerfile.agent          # Isolated zero-trust AI safety worker image
 │   ├── Dockerfile.api            # Backend API container image
 │   ├── docker-compose.yml        # Gateway, API, agent, PG HA, Prometheus, Grafana
-│   ├── postgres_schema.sql       # PostgreSQL immutable schema & triggers
+│   ├── postgres_schema.sql       # PostgreSQL append-only schema & triggers
 │   ├── k8s/
 │   │   ├── deployments.yaml      # Namespace, Deployment, Service, HPA
 │   │   └── network-policies.yaml # Default deny-all zero-trust NetworkPolicies
@@ -278,8 +291,8 @@ MuhaiminX-AI/
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/nishajas291-crypto/MuhaiminX-AI.git
-cd MuhaiminX-AI
+git clone https://github.com/nishajas291-crypto/MUhaiminX-AI.git
+cd MUhaiminX-AI
 
 # 2. Create and activate a virtual environment
 python3 -m venv .venv
@@ -310,6 +323,11 @@ Never commit real secrets or API keys. Set strong random values in production.
 | `PORT` | No | `Dockerfile`, `Procfile` | HTTP bind port for Uvicorn (defaults to `8000`) |
 | `DATABASE_URL` | No | `deploy/docker-compose.yml` | PostgreSQL connection URI for the reference Docker Compose HA stack |
 | `POSTGRES_PASSWORD` | No | `deploy/docker-compose.yml` | Password for the reference PostgreSQL primary and standby containers |
+| `GEMINI_API_KEY` | Yes (live planner) | Live Gemini AgentPlanner | API key for the live Gemini planner. If unset, offline rule-based fallback is used. |
+| `MUHAIMINX_CFO_PASSWORD` | Yes (prod) | Seeded CFO demo account | Password for CFO demo login |
+| `MUHAIMINX_FINANCE_PASSWORD` | Yes (prod) | Seeded Finance demo account | Password for Finance demo login |
+| `MUHAIMINX_COMPLIANCE_PASSWORD` | Yes (prod) | Seeded Compliance demo account | Password for Compliance demo login |
+| `MUHAIMINX_ADMIN_PASSWORD` | Yes (prod) | Seeded Admin demo account | Password for Admin demo login |
 
 > **Security note:** Local development falls back to built-in dev values when secrets are unset. Always override all signing and JWT secrets in production.
 
@@ -382,15 +400,15 @@ Routes defined in `backend/server.py`:
 | `GET` | `/auth/me` | Returns authenticated user claims |
 | `GET` | `/users` | Lists RBAC user accounts (excluding password hashes and MFA secrets) |
 | `POST` | `/invoice/upload` | Accepts multipart file upload or JSON payload, extracts text/metadata, stores invoice, optionally runs analysis (`auto_analyze`) |
-| `POST` | `/agent/analyze` | Runs `CryptaSentinel` + `MuhayminLock` on a payload or stored `invoice_id`, persists logs/receipts, emits SSE events |
+| `POST` | `/agent/analyze` | Runs `CryptaSentinel` + `MuhayminLock` on a payload or stored `invoice_id`, adds a Live Gemini `AgentPlanner` investigation plan (never decides), persists logs/receipts, emits SSE events |
 | `GET` | `/invoice/{invoice_id}` | Returns invoice record, anomaly logs, approvals, receipts, and vendor risk profile |
 | `POST` | `/cfo/approve` | Records digitally signed `APPROVED` / `REJECTED` decision (blocks approving `HARD_LOCK` with HTTP `409`) |
 | `GET` | `/analytics` | Returns totals, status breakdown, signal counts, entropy timeline, top vendors, and chain integrity |
 | `GET` | `/vendor/{vendor_id}/risk` | Returns deterministic vendor risk score (`0–100`), tier, signal breakdown, and recent invoices |
 | `GET` | `/invoices` | Lists invoices (optional `?status=` and `?limit=` query params) |
-| `GET` | `/anomalies` | Lists immutable `ANOMALY_LOGS` entries |
-| `GET` | `/approvals` | Lists immutable `APPROVALS` entries |
-| `GET` | `/receipts` | Lists immutable `RECEIPTS` entries |
+| `GET` | `/anomalies` | Lists append-only `ANOMALY_LOGS` entries |
+| `GET` | `/approvals` | Lists append-only `APPROVALS` entries |
+| `GET` | `/receipts` | Lists append-only `RECEIPTS` entries |
 | `GET` | `/audit/verify` | Recomputes and verifies SHA-256 hash chains across audit tables; logs `WIPED_0x000000` on tampering |
 | `GET` | `/audit/tamper-events` | Lists recorded `TAMPER_EVENTS` |
 | `GET` | `/notifications` | Lists stored notifications (optional `?unread_only=true`) |
@@ -406,7 +424,7 @@ This repository includes a ready-to-use Render Blueprint in `render.yaml` backed
 
 1. **Push the repository to GitHub** (if not already pushed).
 2. Open the Render Dashboard and select **New + -> Blueprint**.
-3. Connect your `MuhaiminX-AI` repository.
+3. Connect your `MUhaiminX-AI` repository.
 4. Render automatically detects `render.yaml`:
    - Runtime: `docker` (`./Dockerfile`, non-root user `muhaiminx`)
    - Plan: `free`
@@ -447,7 +465,7 @@ Latest verified result: **66 passed** across 10 test modules:
 | `tests/test_cli.py` | `demo`, `process`, and `sign` CLI commands |
 | `tests/test_part2_5_6_assets.py` | Web dashboard serving, mobile PWA assets, cloud config validation |
 | `tests/test_part3_api.py` | Health, metrics, upload/analyze/inspect, vendor risk, RBAC, hard-lock approval guard, analytics, notifications |
-| `tests/test_part4_db.py` | Required SQLite tables, `scrypt` hashing, immutability triggers, tamper event logging |
+| `tests/test_part4_db.py` | Required SQLite tables, `scrypt` hashing, append-only triggers, tamper event logging |
 | `tests/test_deploy_configs.py` | `render.yaml`, `railway.json`, `vercel.json`, root `Dockerfile`, Vercel ASGI entrypoint |
 
 ---
@@ -459,8 +477,8 @@ Planned improvements based on the current codebase:
 - [ ] Wire `backend/db.py` directly to PostgreSQL HA (`DATABASE_URL`) so deployments can run against the schema in `deploy/postgres_schema.sql` with multi-worker scaling.
 - [ ] Enforce strict RBAC authentication on operational API endpoints for production deployments.
 - [ ] Enforce `CORS` allowlist configuration via environment variable instead of wildcard `*`.
-- [ ] Route `/agent/analyze` optionally through the `AgentPlanner` (`run_agent`) pipeline so web and API users can inspect step-by-step plans and tool evidence alongside decisions.
-- [ ] Add an optional live LLM provider adapter for `AgentPlanner(llm_callable=...)` while keeping the strict JSON validator and offline fallback.
+- [ ] Expand the live Gemini planner with additional provider failover while keeping the strict JSON validator and offline rule-based fallback.
+- [ ] Add richer step-by-step planner trace visualisation in the web dashboard.
 - [ ] Replace lightweight regex PDF extraction in `backend/text_extract.py` with a full PDF parsing library.
 - [ ] Add PWA icon assets referenced by `mobile/manifest.json`.
 - [ ] Add a `.env.example` file and GitHub Actions CI workflow running `pytest` on pull requests.
