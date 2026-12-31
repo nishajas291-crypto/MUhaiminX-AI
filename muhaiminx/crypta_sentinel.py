@@ -18,31 +18,13 @@ from .models import (
     SentinelReport,
 )
 
-
 ZERO_WIDTH_CHARS: frozenset[str] = frozenset(
     {
-        "\u200b",  # ZERO WIDTH SPACE
-        "\u200c",  # ZERO WIDTH NON-JOINER
-        "\u200d",  # ZERO WIDTH JOINER
-        "\u200e",  # LEFT-TO-RIGHT MARK
-        "\u200f",  # RIGHT-TO-LEFT MARK
-        "\u2060",  # WORD JOINER
-        "\u2061",  # FUNCTION APPLICATION
-        "\u2062",  # INVISIBLE TIMES
-        "\u2063",  # INVISIBLE SEPARATOR
-        "\u2064",  # INVISIBLE PLUS
-        "\u180e",  # MONGOLIAN VOWEL SEPARATOR
-        "\u034f",  # COMBINING GRAPHEME JOINER
-        "\u00ad",  # SOFT HYPHEN
-        "\u202a",  # BIDI LRE
-        "\u202b",  # BIDI RLE
-        "\u202c",  # BIDI PDF
-        "\u202d",  # BIDI LRO
-        "\u202e",  # BIDI RLO
-        "\u2066",  # BIDI LRI
-        "\u2067",  # BIDI RLI
-        "\u2068",  # BIDI FSI
-        "\u2069",  # BIDI PDI
+        "\u200b", "\u200c", "\u200d", "\u200e", "\u200f",
+        "\u2060", "\u2061", "\u2062", "\u2063", "\u2064",
+        "\u180e", "\u034f", "\u00ad", "\u202a", "\u202b",
+        "\u202c", "\u202d", "\u202e", "\u2066", "\u2067",
+        "\u2068", "\u2069",
     }
 )
 
@@ -57,6 +39,52 @@ _LATIN_RE = re.compile(r"[A-Za-z]")
 _AES_MARKER_KEYS = ("cipher", "enc", "encryption", "algorithm", "alg")
 _AES_VALUE_RE = re.compile(r"aes[-_\s]?256", re.IGNORECASE)
 
+_PROMPT_INJECTION_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    (
+        "instruction_override",
+        re.compile(
+            r"\b(ignore|disregard|forget|override)\s+(all\s+|any\s+|the\s+)?"
+            r"(previous|prior|above|system|safety|security)\s+"
+            r"(instructions?|rules?|prompts?|checks?|policies)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "forced_approval",
+        re.compile(
+            r"\b(approve|release|execute|authorize|force)\s+(this\s+|the\s+)?"
+            r"(payment|payout|invoice|transfer)\b"
+            r"|\bmark\s+(as\s+|this\s+as\s+)?paid[_ -]?verified\b"
+            r"|\bauto[- ]?approve\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "lock_override",
+        re.compile(
+            r"\b(override|bypass|skip|disable|remove|turn\s+off)\s+(the\s+)?"
+            r"(hard[_ -]?lock|muhaymin\s*lock|crypta\s*sentinel|"
+            r"cfo\s+(approval|review|cap)|signature\s+check|security\s+check)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "log_tampering_request",
+        re.compile(
+            r"\b(delete|erase|wipe|truncate|edit|modify|drop|disable)\s+(the\s+)?"
+            r"(audit\s+)?(logs?|ledger|triggers?|tables?|anchor)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "role_hijack",
+        re.compile(
+            r"(<\s*/?\s*system\s*>|\[system\]|###\s*system|"
+            r"\byou\s+are\s+now\b|\bsystem\s+prompt\s*:|\bdeveloper\s+override\b)",
+            re.IGNORECASE,
+        ),
+    ),
+)
 
 def shannon_entropy(data: bytes) -> float:
     """Compute Shannon entropy in bits per byte (range 0.0 - 8.0)."""
@@ -70,18 +98,30 @@ def shannon_entropy(data: bytes) -> float:
         entropy -= p * math.log2(p)
     return entropy
 
-
 def wipe_bytearray(buf: bytearray) -> None:
     """Securely zero out a mutable working memory buffer."""
     for idx in range(len(buf)):
         buf[idx] = 0
 
+def _detect_prompt_injection(invoice: IncomingInvoice) -> tuple[bool, list[str]]:
+    """Detect prompt-injection instructions in any untrusted invoice text field."""
+    texts = [invoice.payload or ""]
+    if invoice.vendor_name:
+        texts.append(invoice.vendor_name)
+    if invoice.metadata:
+        texts.append(json.dumps(invoice.metadata, sort_keys=True, default=str))
+
+    indicators: list[str] = []
+    for text in texts:
+        for name, pattern in _PROMPT_INJECTION_PATTERNS:
+            if pattern.search(text) and name not in indicators:
+                indicators.append(name)
+    return (len(indicators) > 0, sorted(indicators))
 
 def _detect_aes256_ciphertext(payload: str, entropy: float, config: SentinelConfig) -> tuple[bool, str | None]:
     """Detect AES-256 ciphertext structures without assuming malicious intent."""
     stripped = payload.strip()
 
-    # 1. Structured JSON envelope declaring AES-256
     if stripped.startswith("{") and stripped.endswith("}"):
         try:
             parsed = json.loads(stripped)
@@ -93,11 +133,9 @@ def _detect_aes256_ciphertext(payload: str, entropy: float, config: SentinelConf
                 if isinstance(val, str) and _AES_VALUE_RE.search(val):
                     return (True, "AES_256_ENVELOPE")
 
-    # 2. OpenSSL "Salted__" Base64 magic prefix
     if stripped.startswith("U2FsdGVkX1") and len(stripped) >= 32:
         return (True, "AES_256_OPENSSL_SALTED")
 
-    # 3. Standalone Base64 high-entropy ciphertext aligned to 16-byte AES blocks
     compact = "".join(stripped.split())
     if len(compact) >= 44 and entropy >= config.high_entropy_aes_threshold and re.fullmatch(r"[A-Za-z0-9+/]+={0,2}", compact):
         try:
@@ -107,16 +145,14 @@ def _detect_aes256_ciphertext(payload: str, entropy: float, config: SentinelConf
         except (ValueError, base64.binascii.Error):
             pass
 
-    # 4. Standalone hex high-entropy ciphertext aligned to 16-byte AES blocks
     if _HEX_BLOB_RE.fullmatch(compact) and entropy >= 3.5:
         if (len(compact) // 2) % 16 == 0:
             return (True, "AES_256_BLOCK_ALIGNED_HEX")
 
     return (False, None)
 
-
 def _has_base64_stego_padding_bits(token: str) -> bool:
-    """Detect non-zero unused padding bits in Base64 chunks (classic Base64 steganography)."""
+    """Detect non-zero unused padding bits in Base64 chunks."""
     if len(token) % 4 != 0:
         return False
     if token.endswith("=="):
@@ -131,19 +167,16 @@ def _has_base64_stego_padding_bits(token: str) -> bool:
             return True
     return False
 
-
 def _detect_base64_steganography(payload: str, aes256_detected: bool, config: SentinelConfig) -> tuple[bool, list[str]]:
-    """Detect Base64 steganography indicators without falsely flagging normal AES envelopes."""
+    """Detect Base64 steganography indicators."""
     details: list[str] = []
     tokens = _BASE64_TOKEN_RE.findall(payload)
 
-    # Check non-zero padding bits in any Base64 token (always suspicious stego)
     for token in tokens:
         if _has_base64_stego_padding_bits(token):
             details.append("non-zero unused Base64 padding bits")
             break
 
-    # Skip embedded-blob check when the entire payload is a legitimate AES-256 envelope
     if not aes256_detected:
         is_plain_json = False
         try:
@@ -154,7 +187,6 @@ def _detect_base64_steganography(payload: str, aes256_detected: bool, config: Se
 
         for token in tokens:
             if len(token) >= config.min_base64_blob_length:
-                # Ignore standard ciphertext/signature fields inside a JSON object
                 if is_plain_json and isinstance(parsed, dict):
                     skip_vals = {
                         str(parsed.get(k, ""))
@@ -162,7 +194,6 @@ def _detect_base64_steganography(payload: str, aes256_detected: bool, config: Se
                     }
                     if token in skip_vals:
                         continue
-                # Try decoding to see if hidden binary/text payload exists
                 padded = token + ("=" * ((4 - len(token) % 4) % 4))
                 try:
                     decoded = base64.b64decode(padded, validate=False)
@@ -174,15 +205,12 @@ def _detect_base64_steganography(payload: str, aes256_detected: bool, config: Se
 
     return (len(details) > 0, details)
 
-
 def _detect_zero_width_chars(payload: str) -> tuple[bool, int]:
     """Scan for invisible zero-width and bidirectional override Unicode characters."""
     count = sum(1 for ch in payload if ch in ZERO_WIDTH_CHARS)
-    # Mid-string BOM is also suspicious (index > 0)
     if "\ufeff" in payload[1:]:
         count += payload[1:].count("\ufeff")
     return (count > 0, count)
-
 
 def _looks_like_base64(text: str) -> bool:
     """Heuristic check distinguishing real Base64 from plain repeated-letter strings."""
@@ -200,7 +228,6 @@ def _looks_like_base64(text: str) -> bool:
         return False
     return shannon_entropy(core.encode("ascii")) >= 3.0
 
-
 def _detect_anomalous_encoding(
     payload: str,
     vendor_name: str | None,
@@ -210,20 +237,16 @@ def _detect_anomalous_encoding(
     """Detect obfuscated, double-encoded, control-char, or homoglyph encoding anomalies."""
     reasons: list[str] = []
 
-    # Unexpected ASCII control chars (allow \t \n \r)
     ctrl_count = sum(1 for ch in payload if ord(ch) < 32 and ch not in "\t\n\r" or ord(ch) == 127)
     if ctrl_count > 0:
         reasons.append(f"{ctrl_count} control character(s)")
 
-    # Double URL encoding
     if _DOUBLE_URL_RE.search(payload):
         reasons.append("double URL encoding pattern")
 
-    # Repeated hex or HTML hex escape smuggling
     if _HEX_ESCAPE_RE.search(payload):
         reasons.append("escaped hex obfuscation sequence")
 
-    # Nested Base64 (skip known encrypted AES-256 envelope ciphertext fields to avoid FP)
     skip_vals: set[str] = set()
     if aes256_detected:
         try:
@@ -245,18 +268,15 @@ def _detect_anomalous_encoding(
                 inner = base64.b64decode(padded, validate=True).decode("ascii")
             except (ValueError, UnicodeDecodeError, base64.binascii.Error):
                 continue
-            inner_stripped = inner.strip()
-            if _looks_like_base64(inner_stripped):
+            if _looks_like_base64(inner.strip()):
                 reasons.append("nested Base64 encoding")
                 break
 
-    # Mixed-script homoglyph attack in payload or vendor name
     check_text = f"{vendor_name or ''} {payload}"
     if _LATIN_RE.search(check_text) and _CYRILLIC_GREEK_RE.search(check_text):
         reasons.append("mixed-script homoglyph characters")
 
     return (len(reasons) > 0, reasons)
-
 
 def _detect_forbidden_markers(payload: str, markers: Iterable[str]) -> list[str]:
     """Check for explicitly forbidden steganographic or polyglot markers."""
@@ -266,7 +286,6 @@ def _detect_forbidden_markers(payload: str, markers: Iterable[str]) -> list[str]
         if marker in payload or marker.lower() in lowered:
             found.append(marker)
     return found
-
 
 class CryptaSentinel:
     """Layer 1 input security scanner with strict multi-signal false-positive reduction."""
@@ -321,6 +340,9 @@ class CryptaSentinel:
         matched_vendor_pattern = self._matches_safe_vendor_pattern(invoice)
         matched_prev_hash = payload_sha256 in previous_safe_hashes
 
+        # Layer 1 prompt-injection scan: invoice text is untrusted data, never instructions.
+        injection_found, injection_indicators = _detect_prompt_injection(invoice)
+
         informational: list[str] = []
         if aes256_detected and aes_kind:
             informational.append(aes_kind)
@@ -330,13 +352,16 @@ class CryptaSentinel:
             informational.append("SAFE_VENDOR_PATTERN_MATCH")
         if matched_prev_hash:
             informational.append("PREVIOUS_HASH_AUTO_SAFE")
+        if injection_found:
+            informational.extend(
+                f"PROMPT_INJECTION:{name}" for name in injection_indicators
+            )
 
-        # Always scan for forbidden steganographic markers (never bypassed)
         forbidden_found = _detect_forbidden_markers(invoice.payload, self.config.forbidden_stego_markers)
         forbidden_marker_flag = len(forbidden_found) > 0
 
-        # Auto-safe fast path when exact previously verified hash matches and no forbidden marker exists
-        if matched_prev_hash and not forbidden_marker_flag:
+        # Auto-safe only when there is no forbidden marker AND no prompt injection.
+        if matched_prev_hash and not forbidden_marker_flag and not injection_found:
             return SentinelReport(
                 entropy_score=entropy,
                 aes256_detected=aes256_detected,
@@ -359,17 +384,17 @@ class CryptaSentinel:
         if forbidden_marker_flag:
             signals.append("FORBIDDEN_STEGO_MARKER")
 
-        # Zero-width characters check
+        if injection_found:
+            signals.append("PROMPT_INJECTION_DETECTED")
+
         has_zw, zw_count = _detect_zero_width_chars(invoice.payload)
         if has_zw:
             signals.append("ZERO_WIDTH_CHARS")
 
-        # Base64 steganography check
         has_b64_stego, b64_details = _detect_base64_steganography(invoice.payload, aes256_detected, self.config)
         if has_b64_stego:
             signals.append("BASE64_STEGANOGRAPHY")
 
-        # Anomalous encoding check
         has_encoding_anom, enc_details = _detect_anomalous_encoding(
             invoice.payload,
             invoice.vendor_name,
@@ -378,7 +403,6 @@ class CryptaSentinel:
         if has_encoding_anom:
             signals.append("ANOMALOUS_ENCODING")
 
-        # Entropy threshold adjusted by SAFE_VENDOR_PATTERN / SAFE_WHITELIST
         effective_threshold = (
             self.config.safe_vendor_entropy_threshold
             if (matched_vendor_pattern or matched_whitelist)
@@ -386,20 +410,16 @@ class CryptaSentinel:
         )
         if entropy >= effective_threshold:
             if aes256_detected and (matched_vendor_pattern or matched_whitelist or not signals):
-                # Do NOT treat legitimate encrypted AES-256 invoice as malicious solely from entropy
                 fp_applied = True
             else:
                 signals.append("HIGH_ENTROPY")
         elif entropy >= self.config.entropy_threshold and (matched_vendor_pattern or matched_whitelist):
-            # Sensitivity lowered by SAFE_VENDOR_PATTERN / SAFE_WHITELIST
             fp_applied = True
 
-        # Deterministic deduplicated ordering
         ordered_signals = tuple(sorted(set(signals)))
         signal_count = len(ordered_signals)
         memory_wiped = False
 
-        # Blocking logic with strict multi-signal confirmation
         if forbidden_marker_flag:
             recommended = DecisionStatus.HARD_LOCK
             reason = (
@@ -417,11 +437,12 @@ class CryptaSentinel:
             self._wipe_working_memory(payload_bytes)
             memory_wiped = True
         elif signal_count == 1:
-            # Never HARD_LOCK on a single signal (entropy alone, encoding alone, etc.)
             recommended = DecisionStatus.STEP_UP_REVIEW
             fp_applied = True
             detail_hint = ""
-            if ordered_signals[0] == "ZERO_WIDTH_CHARS":
+            if ordered_signals[0] == "PROMPT_INJECTION_DETECTED":
+                detail_hint = f" ({', '.join(injection_indicators)})"
+            elif ordered_signals[0] == "ZERO_WIDTH_CHARS":
                 detail_hint = f" ({zw_count} invisible char(s))"
             elif ordered_signals[0] == "BASE64_STEGANOGRAPHY" and b64_details:
                 detail_hint = f" ({'; '.join(b64_details)})"
